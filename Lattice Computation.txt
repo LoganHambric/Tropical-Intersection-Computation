@@ -1,0 +1,203 @@
+def lattice_calculation(mat_points=[]):
+    # This is setup. The check at the end of the cell determines whether the triangulation is unimodular or not (it checks whether the triangulation has #triangles = 6*volume). If this isn't true, then of course the algorithm doesn't produce a good result. 
+
+    # More elegantly, we could just input a point configuration and a triangulation. 
+
+    #Mat = Matrix(ReflexivePolytope(3,6).vertices())
+    #Mat = Matrix(Famous95[38])
+    #Mat = Matrix([[0,0,0],[-1,0,0],[0,-1,0],[0,0,-1],[1,1,1]])
+    Mat = Matrix(mat_points)
+    #Mat = Matrix(ME.columns())
+    #Mat = Matrix(BKS[48])
+    #Mat = BKS_10
+    P = Polyhedron(Mat)
+
+    Pts = PointConfiguration(P.integral_points()).restrict_to_fine_triangulations()
+    #Pts = PsetE
+    Triangulations = list(Pts.triangulations())
+    #Triang = Pts.triangulate()
+    #Triang = Triangulations[0]
+    #6*(P.volume())==len(Triang)
+
+    ############
+
+    #Triang = TriE
+    #len(Triang) ==  P.volume()*6
+
+    len(Triangulations)
+    for i in range(len(Triangulations)):
+        if len(Triangulations[i]) == 6*(P.volume()):
+            Triang = Triangulations[i]
+            break
+
+    ############
+
+    # This is the majority of the script. It computes the pairing between compact and noncompact cycles whenever the cycles are distinct. Then it uses relations in tropical homology to express compact faces as a linear combination of its surrounding faces and calculates self intersection from this.
+
+    P2 = LatticePolytope(2*Mat)
+    PP = LatticePolytope(Mat)
+    IntPts2 = P2.interior_points()
+
+    SC = SimplicialComplex(Triang)
+    Edges = list(SC.faces()[1])
+    Faces = SC.faces()[2]
+    Facets = SC.faces()[3]
+
+    # Determines which edges are interior.
+    IntEdges = []
+    interior_indices = []
+    for i in range(0,len(Edges)):
+        Midpti = vector(Pts[Edges[i][0]]) + vector(Pts[Edges[i][1]])
+        if Midpti in list(IntPts2):
+            IntEdges.append(Edges[i])
+            interior_indices.append(i)
+
+    # Determines which pairs of edges intersect. Ipairs consists of pairs of edges that correspond to faces intersecting in edges. 
+    # Ipairs2 consists of pairs of edges corresponding to faces intersecting in a single point.
+
+    ipairs = []
+    ipairs2 = []
+    for i in range(0,len(Edges)):
+        si = set(list(Edges)[i])
+        for j in range(0,len(IntEdges)):
+            sj = set(IntEdges[j])
+            sij = vector(si.union(sj))
+            siintj = set(si).intersection(sj)
+            for k in Faces:
+                if set(sij) == set(vector(k)):
+                    ipairs.append([(i,j),si,sj,(sij),list(siintj)[0]])
+            for k in Facets:
+                if set(vector(sij)) == set(vector(k)):
+                    ipairs2.append([(i,j),si,sj,(sij)])
+
+    # Here we determine relative orientation of pairs of interesecting faces. 
+
+    signlist = []
+    for i in ipairs:
+        intersection = list(i[1].intersection(i[2]))[0]
+        index1 = list(i[1]).index(intersection)
+        index2 = list(i[2]).index(intersection)
+        signlist.append((-1)^(index1+index2))
+        #signlist.append(1)
+    signlist2 = []
+    for i in ipairs2:
+        v1 = vector(Pts[list(i[1])[1]]) - vector(Pts[list(i[1])[0]])
+        v2 = vector(Pts[list(i[2])[1]]) - vector(Pts[list(i[2])[0]])
+        vcross = list(v1.cross_product(v2))
+        i_normals = list(list(k) for k in LatticePolytope(Matrix([Pts[i[3][0]],Pts[i[3][1]],Pts[i[3][2]],Pts[i[3][3]]])).facet_normals())
+        a = 1
+        for m in i_normals:
+            if vcross == list(-vector(m)):
+                a=-1
+        signlist2.append(a)
+
+    #newpoints is a list of the set of points in the star of edge i union edge j minus those points that are in edge i and edge j
+    #oldpoints is a list of the set of points in the points in edge i intersect edge j minus the point in the intersection of edge i and edge j
+
+    newpoints = list(list(set(SC.star(i[3]).vertices()).difference(set(i[3]))) for i in ipairs)
+    oldpoints = list(list(set(i[3]).difference(set([i[4]]))) for i in ipairs)
+
+    #normal_list is the list of normal vectors to faces
+    #kernel_list is the list of bases of the faces in the tangent spaces of faces in the tropical variety
+    #matrix_list is a list of matrices consisting of normals and kernels, where the normal is scaled so that the matrix has determinant 1.
+
+    normal_list = list(-vector(Pts[list(i)[0]]) + vector(Pts[list(i)[1]]) for i in Edges)
+    kernel_list = list(Matrix(i).transpose().kernel().basis() for i in normal_list)
+    matrix_list = []
+    for i in range(0,len(Edges)):
+        M = Matrix([normal_list[i], kernel_list[i][0], kernel_list[i][1]])
+        det = abs(normal_list[i].dot_product(normal_list[i]))
+        M2 = Matrix(QQ,[normal_list[i]/det,kernel_list[i][0],kernel_list[i][1]])
+        matrix_list.append(M2)
+
+
+    generator_list = list(Matrix([vector(Pts[oldpoints[i][0]])-vector(Pts[ipairs[i][4]]), vector(Pts[oldpoints[i][1]])-vector(Pts[ipairs[i][4]]), vector(Pts[newpoints[i][0]]) - vector(Pts[ipairs[i][4]])] ).inverse().transpose()*(vector(Pts[newpoints[i][1]])-vector(Pts[ipairs[i][4]])) for i in range(0,len(oldpoints)))
+
+    intersection_list = list(sum(list(i))-1 for i in generator_list)
+
+    intersection_matrix = Matrix(ZZ,len(Edges),len(IntEdges)) 
+    for i in range(0,len(ipairs)):
+        intersection_matrix[ipairs[i][0][0],ipairs[i][0][1]] = intersection_list[i]
+    for i in range(0,len(ipairs2)):
+        intersection_matrix[ipairs2[i][0][0],ipairs2[i][0][1]] = signlist2[i]
+
+
+    relations_for_all_edges = []
+    for j in range(0,len(IntEdges)):
+        adjacent_edges_in_star=[]
+        star_of_edge = (SC.star([IntEdges[j][0]]).faces())[1]
+        for i in star_of_edge:
+            if IntEdges[j][0] == i[0]:
+                if list(IntEdges[j]) != list(i):
+                    adjacent_edges_in_star.append([i,-1])
+            if IntEdges[j][0] == i[1]:
+                adjacent_edges_in_star.append([i,1])
+        relations_for_all_edges.append(adjacent_edges_in_star)
+
+    relation_indices = []
+    relation_signs = []
+    for j in relations_for_all_edges:
+        j_indices = []
+        for k in j:
+            for i in range(0,len(Edges)):
+                if k[0] == Edges[i]:
+                    j_indices.append(i)
+        relation_indices.append(j_indices)
+
+    interior_indices = []
+    for j in IntEdges:
+        for i in range(0,len(Edges)):
+            if j == Edges[i]:
+                interior_indices.append(i)
+
+
+    relation_weights = []
+    for j in range(0,len(IntEdges)):
+        weight_j = []
+        for i in range(0,len(relation_indices[j])):
+            v1 = matrix_list[relation_indices[j][i]].rows()[0]
+            v2 = matrix_list[interior_indices[j]].rows()[0]
+            l1 = (v1.dot_product(v1))
+            weight_j.append(relations_for_all_edges[j][i][1]*(v1.dot_product(v2))/l1)
+            #weight_j.append(-v1.dot_product(v2)/l1)
+            #print(v1,v2,weight_j)
+        relation_weights.append(weight_j)
+
+
+    relation_vectors = []
+    for i in range(0,len(relation_indices)):
+        i_vector = zero_vector(QQ,len(Edges))
+        for k in range(0,len(relation_indices[i])):
+            i_vector[relation_indices[i][k]] = relation_weights[i][k]
+        relation_vectors.append(i_vector)
+        relation_matrix = Matrix(relation_vectors)
+
+
+
+    diag = list((relation_matrix*intersection_matrix)[j,j] for j in range(0,len(interior_indices)))
+    diag
+    irows = intersection_matrix.rows()
+    M = Matrix(ZZ,list(irows[j] for j in interior_indices))
+    N = M
+    for i in range(0,len(diag)):
+        N[i,i] = diag[i]
+
+
+
+    def lattice(M):
+        A = M.smith_form()[1]
+        S = (A*M*A.transpose())
+        rankA = S.rank()
+        B = Matrix(ZZ,rankA)
+        for i in range(0,rankA):
+            for j in range(0,rankA):
+                B[i,j] = S[i,j]
+        return IntegralLattice(B)
+
+
+    # Output is the lattice, discriminant group, rank, and genus of the lattice.
+
+    LM = lattice(-M)
+
+    return LM, LM.discriminant_group(), LM.rank(), LM.genus()
+    ###########
