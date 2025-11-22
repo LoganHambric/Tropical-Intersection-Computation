@@ -1,35 +1,25 @@
-def lattice_calculation(mat_points=[]):
+def lattice_calculation(mat_points=[], Triang_In=None, Show_Triangulation=None):
     # This is setup. The check at the end of the cell determines whether the triangulation is unimodular or not (it checks whether the triangulation has #triangles = 6*volume). If this isn't true, then of course the algorithm doesn't produce a good result. 
 
     # More elegantly, we could just input a point configuration and a triangulation. 
 
-    #Mat = Matrix(ReflexivePolytope(3,6).vertices())
-    #Mat = Matrix(Famous95[38])
-    #Mat = Matrix([[0,0,0],[-1,0,0],[0,-1,0],[0,0,-1],[1,1,1]])
     Mat = Matrix(mat_points)
-    #Mat = Matrix(ME.columns())
-    #Mat = Matrix(BKS[48])
-    #Mat = BKS_10
     P = Polyhedron(Mat)
 
     Pts = PointConfiguration(P.integral_points()).restrict_to_fine_triangulations()
-    #Pts = PsetE
     Triangulations = list(Pts.triangulations())
-    #Triang = Pts.triangulate()
-    #Triang = Triangulations[0]
-    #6*(P.volume())==len(Triang)
 
-    ############
+    if Triang_In==None:
+        for i in range(len(Triangulations)):
+            if len(Triangulations[i]) == 6*(P.volume()):
+                Triang = Triangulations[i]
+                break
+    else:
+        print("not yet implemented")
+        ## turn Triang_In into a proper triangulation
 
-    #Triang = TriE
-    #len(Triang) ==  P.volume()*6
-
-    len(Triangulations)
-    for i in range(len(Triangulations)):
-        if len(Triangulations[i]) == 6*(P.volume()):
-            Triang = Triangulations[i]
-            break
-
+    if Show_Triangulation==True:
+        Triang.plot(alpha=0.4).show()
     ############
 
     # This is the majority of the script. It computes the pairing between compact and noncompact cycles whenever the cycles are distinct. Then it uses relations in tropical homology to express compact faces as a linear combination of its surrounding faces and calculates self intersection from this.
